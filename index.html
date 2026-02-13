@@ -40,8 +40,53 @@
         .subtitle {
             color: #666;
             text-align: center;
-            margin-bottom: 30px;
+            margin-bottom: 20px;
             font-size: 14px;
+        }
+
+        .api-config {
+            background-color: #fff9e6;
+            border: 2px solid #ffd700;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .api-config h3 {
+            color: #d97706;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+
+        .api-config p {
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 10px;
+            line-height: 1.5;
+        }
+
+        .api-config input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: 'Courier New', monospace;
+        }
+
+        .api-config input:focus {
+            outline: none;
+            border-color: #ffd700;
+        }
+
+        .api-config a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .api-config a:hover {
+            text-decoration: underline;
         }
 
         .form-group {
@@ -174,12 +219,52 @@
             font-size: 13px;
             color: #0d47a1;
         }
+
+        .success-message {
+            background-color: #d4edda;
+            border-left: 4px solid #28a745;
+            padding: 10px;
+            margin-top: 10px;
+            border-radius: 5px;
+            color: #155724;
+            font-size: 13px;
+            display: none;
+        }
+
+        .success-message.active {
+            display: block;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>📸 Traducteur de Légendes Photo</h1>
         <p class="subtitle">Traduction automatique français → anglais pour légendes photographiques</p>
+
+        <div class="api-config">
+            <h3>⚙️ Configuration API (Requise)</h3>
+            <p>Pour utiliser ce traducteur, vous devez obtenir une <strong>clé API gratuite</strong> :</p>
+            <p>
+                <strong>Option 1 - Claude (Anthropic)</strong> :<br>
+                1. Allez sur <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a><br>
+                2. Créez un compte gratuit (5$ de crédits offerts)<br>
+                3. Allez dans "API Keys" et créez une clé<br>
+                4. Collez-la ci-dessous
+            </p>
+            <p>
+                <strong>Option 2 - OpenAI (ChatGPT)</strong> :<br>
+                1. Allez sur <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a><br>
+                2. Créez un compte (5$ de crédits offerts)<br>
+                3. Créez une clé API<br>
+                4. Collez-la ci-dessous
+            </p>
+            <label for="apiKey">Votre clé API :</label>
+            <input type="password" id="apiKey" placeholder="sk-ant-... ou sk-proj-...">
+            <div class="success-message" id="apiSuccess">✓ Clé API enregistrée avec succès !</div>
+            <p style="margin-top: 10px; font-size: 12px; color: #999;">
+                🔒 Votre clé est stockée localement dans votre navigateur et n'est jamais partagée.
+            </p>
+        </div>
 
         <div class="info-box">
             <strong>ℹ️ Informations :</strong> La date du jour sera automatiquement ajoutée si nécessaire. Le système vérifie la présence de lieux et applique les règles de traduction spécifiques pour les légendes photo.
@@ -225,6 +310,27 @@
         const errorMessage = document.getElementById('errorMessage');
         const translateBtn = document.getElementById('translateBtn');
         const copyBtn = document.getElementById('copyBtn');
+        const apiKeyInput = document.getElementById('apiKey');
+        const apiSuccess = document.getElementById('apiSuccess');
+
+        // Charger la clé API sauvegardée
+        const savedApiKey = localStorage.getItem('apiKey');
+        if (savedApiKey) {
+            apiKeyInput.value = savedApiKey;
+            apiSuccess.classList.add('active');
+        }
+
+        // Sauvegarder la clé API
+        apiKeyInput.addEventListener('input', () => {
+            const key = apiKeyInput.value.trim();
+            if (key) {
+                localStorage.setItem('apiKey', key);
+                apiSuccess.classList.add('active');
+                setTimeout(() => {
+                    apiSuccess.classList.remove('active');
+                }, 3000);
+            }
+        });
 
         // Obtenir la date du jour au format "on Month Day, Year"
         function getTodayDate() {
@@ -237,8 +343,15 @@
             return `on ${month} ${day}, ${year}`;
         }
 
-        // Fonction de traduction avec IA gratuite
-        async function translateCaption(text) {
+        // Déterminer le type d'API
+        function getApiType(key) {
+            if (key.startsWith('sk-ant-')) return 'anthropic';
+            if (key.startsWith('sk-proj-') || key.startsWith('sk-')) return 'openai';
+            return null;
+        }
+
+        // Fonction de traduction avec Claude (Anthropic)
+        async function translateWithClaude(text, apiKey) {
             const todayDate = getTodayDate();
             
             const systemPrompt = `Ta mission consiste à traduire en anglais les légendes photo fournies par l'utilisateur ou à vérifier qu'elles sont bien écrites si elles sont déjà en anglais.
@@ -266,40 +379,84 @@ RESTITUTION
 - Produire UNIQUEMENT la légende finale en anglais
 - Aucune explication, aucun commentaire, aucune question.`;
 
-            // Utiliser l'API Hugging Face (gratuite)
-            const API_URL = "https://api-inference.huggingface.co/models/mistralai/Mixtral-8x7B-Instruct-v0.1";
-            
-            try {
-                const response = await fetch(API_URL, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        inputs: `${systemPrompt}\n\nLégende à traduire : ${text}\n\nLégende traduite :`,
-                        parameters: {
-                            max_new_tokens: 500,
-                            temperature: 0.3,
-                            top_p: 0.9,
-                            return_full_text: false
-                        }
-                    })
-                });
+            const response = await fetch('https://api.anthropic.com/v1/messages', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-api-key': apiKey,
+                    'anthropic-version': '2023-06-01'
+                },
+                body: JSON.stringify({
+                    model: 'claude-3-5-sonnet-20241022',
+                    max_tokens: 1024,
+                    messages: [{
+                        role: 'user',
+                        content: `${systemPrompt}\n\nLégende à traduire : ${text}`
+                    }]
+                })
+            });
 
-                if (!response.ok) {
-                    throw new Error("Erreur API Hugging Face");
-                }
-
-                const result = await response.json();
-                
-                if (result[0] && result[0].generated_text) {
-                    return result[0].generated_text.trim();
-                } else {
-                    throw new Error("Réponse invalide de l'API");
-                }
-            } catch (err) {
-                throw new Error("Service IA temporairement indisponible. Veuillez réessayer.");
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error?.message || 'Erreur API Claude');
             }
+
+            const result = await response.json();
+            return result.content[0].text.trim();
+        }
+
+        // Fonction de traduction avec OpenAI
+        async function translateWithOpenAI(text, apiKey) {
+            const todayDate = getTodayDate();
+            
+            const systemPrompt = `Ta mission consiste à traduire en anglais les légendes photo fournies par l'utilisateur ou à vérifier qu'elles sont bien écrites si elles sont déjà en anglais.
+
+INSTRUCTIONS
+- Traduis en rédigeant des phrases dans un anglais enlevé et idiomatique, tout en préservant strictement le sens et la structure d'origine.
+- N'ajoute aucune information ni aucun contexte, à l'exception des données de dates et de localisation, dont les modalités d'écriture sont établies dans ce prompt.
+- Si le texte source est déjà en anglais, effectuer uniquement des corrections orthographiques et grammaticales.
+
+LIEU
+Chercher un lieu explicite dans l'ensemble du texte, y compris dans le nom d'un événement. Un lieu valide peut être une ville, un pays, une région, un site précis ou un lieu inclus dans un événement (ex. Cannes Film Festival, COP28 Dubai). S'il existe au moins un lieu valide, ne rien ajouter. S'il n'existe aucun lieu nulle part dans le texte, ajouter exactement (location missing). à la fin de la légende.
+
+DÉSIGNATION DES DIRIGEANTS DE PAYS
+- Si la nationalité d'un dirigeant de pays figure dans la légende, traduis en écrivant le nom du pays, et non de l'adjectif du pays, selon le format suivant : « Country's Title Name ».
+- Le président des États-Unis doit être introduit comme « US President » uniquement si la fonction de président est explicitement mentionnée dans la légende source.
+- Impératif : n'ajoute aucune information nouvelle.
+
+DATES
+Ajoute la date sous la forme « on (Month) (Day), (Year) » :
+- Uniquement si la légende ne contient pas déjà une date spécifique.
+- Si aucune date spécifique n'apparaît, ajouter : ${todayDate}
+- Si une date est ajoutée et que la légende finale comporte plus d'une phrase, la date doit apparaître à la fin de la première phrase.
+
+RESTITUTION
+- Produire UNIQUEMENT la légende finale en anglais
+- Aucune explication, aucun commentaire, aucune question.`;
+
+            const response = await fetch('https://api.openai.com/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: 'gpt-4o-mini',
+                    messages: [
+                        { role: 'system', content: systemPrompt },
+                        { role: 'user', content: `Légende à traduire : ${text}` }
+                    ],
+                    temperature: 0.3
+                })
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error?.message || 'Erreur API OpenAI');
+            }
+
+            const result = await response.json();
+            return result.choices[0].message.content.trim();
         }
 
         // Gestionnaire de soumission du formulaire
@@ -307,9 +464,21 @@ RESTITUTION
             e.preventDefault();
             
             const caption = inputCaption.value.trim();
+            const apiKey = apiKeyInput.value.trim();
             
             if (!caption) {
                 showError("Veuillez entrer une légende à traduire.");
+                return;
+            }
+
+            if (!apiKey) {
+                showError("Veuillez entrer votre clé API dans la section configuration ci-dessus.");
+                return;
+            }
+
+            const apiType = getApiType(apiKey);
+            if (!apiType) {
+                showError("Clé API invalide. Elle doit commencer par 'sk-ant-' (Claude) ou 'sk-proj-' (OpenAI).");
                 return;
             }
 
@@ -320,11 +489,17 @@ RESTITUTION
             translateBtn.disabled = true;
 
             try {
-                const translation = await translateCaption(caption);
+                let translation;
+                if (apiType === 'anthropic') {
+                    translation = await translateWithClaude(caption, apiKey);
+                } else {
+                    translation = await translateWithOpenAI(caption, apiKey);
+                }
+                
                 outputCaption.value = translation;
                 outputSection.style.display = 'block';
             } catch (err) {
-                showError(err.message);
+                showError(`Erreur : ${err.message}. Vérifiez votre clé API.`);
             } finally {
                 loading.classList.remove('active');
                 translateBtn.disabled = false;
