@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traducteur de Légendes Photo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 800px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+            text-align: center;
+        }
+
+        .subtitle {
+            color: #666;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 15px;
+            font-family: inherit;
+            resize: vertical;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .input-caption {
+            min-height: 120px;
+        }
+
+        .output-caption {
+            min-height: 120px;
+            background-color: #f8f9fa;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 20px;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 10px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background-color: #fee;
+            border-left: 4px solid #f44;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 5px;
+            display: none;
+        }
+
+        .error.active {
+            display: block;
+        }
+
+        .error-message {
+            color: #c00;
+            font-size: 14px;
+        }
+
+        .copy-btn {
+            margin-top: 10px;
+            background: #28a745;
+            padding: 10px;
+            font-size: 14px;
+        }
+
+        .copy-btn:hover {
+            background: #218838;
+        }
+
+        .info-box {
+            background-color: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+            font-size: 13px;
+            color: #0d47a1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📸 Traducteur de Légendes Photo</h1>
+        <p class="subtitle">Traduction automatique français → anglais pour légendes photographiques</p>
+
+        <div class="info-box">
+            <strong>ℹ️ Informations :</strong> La date du jour sera automatiquement ajoutée si nécessaire. Le système vérifie la présence de lieux et applique les règles de traduction spécifiques pour les légendes photo.
+        </div>
+
+        <form id="translationForm">
+            <div class="form-group">
+                <label for="inputCaption">Légende à traduire (français ou anglais) :</label>
+                <textarea 
+                    id="inputCaption" 
+                    class="input-caption" 
+                    placeholder="Ex: Le président français Emmanuel Macron lors d'une conférence de presse à Paris"
+                    required
+                ></textarea>
+            </div>
+
+            <button type="submit" id="translateBtn">Traduire</button>
+        </form>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Traduction en cours...</p>
+        </div>
+
+        <div class="error" id="error">
+            <p class="error-message" id="errorMessage"></p>
+        </div>
+
+        <div class="form-group" id="outputSection" style="display: none;">
+            <label for="outputCaption">Légende traduite :</label>
+            <textarea id="outputCaption" class="output-caption" readonly></textarea>
+            <button type="button" class="copy-btn" id="copyBtn">📋 Copier la traduction</button>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('translationForm');
+        const inputCaption = document.getElementById('inputCaption');
+        const outputCaption = document.getElementById('outputCaption');
+        const outputSection = document.getElementById('outputSection');
+        const loading = document.getElementById('loading');
+        const error = document.getElementById('error');
+        const errorMessage = document.getElementById('errorMessage');
+        const translateBtn = document.getElementById('translateBtn');
+        const copyBtn = document.getElementById('copyBtn');
+
+        // Obtenir la date du jour au format "on Month Day, Year"
+        function getTodayDate() {
+            const months = ['January', 'February', 'March', 'April', 'May', 'June', 
+                          'July', 'August', 'September', 'October', 'November', 'December'];
+            const today = new Date();
+            const month = months[today.getMonth()];
+            const day = today.getDate();
+            const year = today.getFullYear();
+            return `on ${month} ${day}, ${year}`;
+        }
+
+        // Fonction de traduction avec IA gratuite
+        async function translateCaption(text) {
+            const todayDate = getTodayDate();
+            
+            const systemPrompt = `Ta mission consiste à traduire en anglais les légendes photo fournies par l'utilisateur ou à vérifier qu'elles sont bien écrites si elles sont déjà en anglais.
+
+INSTRUCTIONS
+- Traduis en rédigeant des phrases dans un anglais enlevé et idiomatique, tout en préservant strictement le sens et la structure d'origine.
+- N'ajoute aucune information ni aucun contexte, à l'exception des données de dates et de localisation, dont les modalités d'écriture sont établies dans ce prompt.
+- Si le texte source est déjà en anglais, effectuer uniquement des corrections orthographiques et grammaticales.
+
+LIEU
+Chercher un lieu explicite dans l'ensemble du texte, y compris dans le nom d'un événement. Un lieu valide peut être une ville, un pays, une région, un site précis ou un lieu inclus dans un événement (ex. Cannes Film Festival, COP28 Dubai). S'il existe au moins un lieu valide, ne rien ajouter. S'il n'existe aucun lieu nulle part dans le texte, ajouter exactement (location missing). à la fin de la légende.
+
+DÉSIGNATION DES DIRIGEANTS DE PAYS
+- Si la nationalité d'un dirigeant de pays figure dans la légende, traduis en écrivant le nom du pays, et non de l'adjectif du pays, selon le format suivant : « Country's Title Name ».
+- Le président des États-Unis doit être introduit comme « US President » uniquement si la fonction de président est explicitement mentionnée dans la légende source.
+- Impératif : n'ajoute aucune information nouvelle.
+
+DATES
+Ajoute la date sous la forme « on (Month) (Day), (Year) » :
+- Uniquement si la légende ne contient pas déjà une date spécifique.
+- Si aucune date spécifique n'apparaît, ajouter : ${todayDate}
+- Si une date est ajoutée et que la légende finale comporte plus d'une phrase, la date doit apparaître à la fin de la première phrase.
+
+RESTITUTION
+- Produire UNIQUEMENT la légende finale en anglais
+- Aucune explication, aucun commentaire, aucune question.`;
+
+            // Utiliser l'API Hugging Face (gratuite)
+            const API_URL = "https://api-inference.huggingface.co/models/mistralai/Mixtral-8x7B-Instruct-v0.1";
+            
+            try {
+                const response = await fetch(API_URL, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        inputs: `${systemPrompt}\n\nLégende à traduire : ${text}\n\nLégende traduite :`,
+                        parameters: {
+                            max_new_tokens: 500,
+                            temperature: 0.3,
+                            top_p: 0.9,
+                            return_full_text: false
+                        }
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error("Erreur API Hugging Face");
+                }
+
+                const result = await response.json();
+                
+                if (result[0] && result[0].generated_text) {
+                    return result[0].generated_text.trim();
+                } else {
+                    throw new Error("Réponse invalide de l'API");
+                }
+            } catch (err) {
+                throw new Error("Service IA temporairement indisponible. Veuillez réessayer.");
+            }
+        }
+
+        // Gestionnaire de soumission du formulaire
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const caption = inputCaption.value.trim();
+            
+            if (!caption) {
+                showError("Veuillez entrer une légende à traduire.");
+                return;
+            }
+
+            // Réinitialiser l'interface
+            error.classList.remove('active');
+            outputSection.style.display = 'none';
+            loading.classList.add('active');
+            translateBtn.disabled = true;
+
+            try {
+                const translation = await translateCaption(caption);
+                outputCaption.value = translation;
+                outputSection.style.display = 'block';
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                loading.classList.remove('active');
+                translateBtn.disabled = false;
+            }
+        });
+
+        // Fonction pour afficher les erreurs
+        function showError(message) {
+            errorMessage.textContent = message;
+            error.classList.add('active');
+        }
+
+        // Gestionnaire du bouton copier
+        copyBtn.addEventListener('click', () => {
+            outputCaption.select();
+            document.execCommand('copy');
+            
+            const originalText = copyBtn.textContent;
+            copyBtn.textContent = '✓ Copié !';
+            copyBtn.style.backgroundColor = '#218838';
+            
+            setTimeout(() => {
+                copyBtn.textContent = originalText;
+                copyBtn.style.backgroundColor = '#28a745';
+            }, 2000);
+        });
+    </script>
+</body>
+</html>
